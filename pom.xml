@@ -23,8 +23,8 @@
         <http.connector.version>1.10.3</http.connector.version>
         <sockets.connector.version>1.2.5</sockets.connector.version>
         <objectstore.module.version>1.2.2</objectstore.module.version>
-        <secure.properties.module.version>1.2.7</secure.properties.module.version>
-        <munit.version>3.2.0</munit.version>
+        <secure.properties.module.version>1.2.5</secure.properties.module.version>
+        <munit.version>3.1.0</munit.version>
         <munit.extensions.maven.plugin.version>1.2.0</munit.extensions.maven.plugin.version>
     </properties>
 
@@ -72,14 +72,6 @@
             <classifier>mule-plugin</classifier>
         </dependency>
 
-        <!-- Secure Configuration Properties - for encrypted credentials -->
-        <dependency>
-            <groupId>com.mulesoft.modules</groupId>
-            <artifactId>mule-secure-configuration-property-module</artifactId>
-            <version>${secure.properties.module.version}</version>
-            <classifier>mule-plugin</classifier>
-        </dependency>
-
         <!-- MUnit Testing -->
         <dependency>
             <groupId>com.mulesoft.munit</groupId>
@@ -99,15 +91,15 @@
 
     <repositories>
         <repository>
-            <id>anypoint-exchange-v3</id>
-            <name>Anypoint Exchange V3</name>
-            <url>https://maven.anypoint.mulesoft.com/api/v3/maven</url>
-            <layout>default</layout>
-        </repository>
-        <repository>
             <id>mulesoft-releases</id>
             <name>MuleSoft Releases Repository</name>
             <url>https://repository.mulesoft.org/releases/</url>
+            <layout>default</layout>
+        </repository>
+        <repository>
+            <id>mule-public</id>
+            <name>MuleSoft Public Repository</name>
+            <url>https://repository.mulesoft.org/nexus/content/repositories/public</url>
             <layout>default</layout>
         </repository>
     </repositories>
@@ -117,6 +109,12 @@
             <id>mulesoft-releases</id>
             <name>MuleSoft Releases Repository</name>
             <url>https://repository.mulesoft.org/releases/</url>
+            <layout>default</layout>
+        </pluginRepository>
+        <pluginRepository>
+            <id>mule-public</id>
+            <name>MuleSoft Public Repository</name>
+            <url>https://repository.mulesoft.org/nexus/content/repositories/public</url>
             <layout>default</layout>
         </pluginRepository>
     </pluginRepositories>

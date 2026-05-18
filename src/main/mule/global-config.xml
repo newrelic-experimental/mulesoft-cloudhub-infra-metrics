@@ -3,20 +3,15 @@
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
       xmlns:os="http://www.mulesoft.org/schema/mule/os"
-      xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
       xsi:schemaLocation="
         http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
         http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
-        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
-        http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd">
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
 
-    <!-- Secure Properties Configuration -->
-    <secure-properties:config name="secure-properties-config"
-                              file="application-${mule.env}.yaml"
-                              key="${secure.properties.key}">
-        <secure-properties:encrypt algorithm="Blowfish"/>
-    </secure-properties:config>
-
+    <!-- Configuration Properties
+         Sensitive values (clientId, clientSecret, licenseKey) are injected as
+         CloudHub secure application properties at deployment time.
+         They are referenced via ${anypoint.clientId} etc. in the YAML files. -->
     <!-- Configuration Properties -->
     <configuration-properties file="application.yaml"/>
     <configuration-properties file="application-${mule.env}.yaml"/>

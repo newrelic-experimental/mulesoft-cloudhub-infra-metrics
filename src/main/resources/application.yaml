@@ -4,8 +4,8 @@
 # Anypoint Platform Configuration
 anypoint:
   baseUrl: "https://anypoint.mulesoft.com"
-  clientId: "${secure::anypoint.clientId}"
-  clientSecret: "${secure::anypoint.clientSecret}"
+  clientId: "${anypoint.clientId}"
+  clientSecret: "${anypoint.clientSecret}"
   orgId: "${anypoint.orgId}"
   envId: "${anypoint.envId}"
   envName: "${anypoint.envName}"
@@ -16,7 +16,7 @@ anypoint:
 # New Relic Metric API Configuration
 newrelic:
   metricApiUrl: "https://metric-api.newrelic.com/metric/v1"
-  licenseKey: "${secure::newrelic.licenseKey}"
+  licenseKey: "${newrelic.licenseKey}"
   # Max metrics per batch POST (stay under 1MB payload limit)
   batchSize: "500"
 

@@ -144,7 +144,7 @@ var replicas = payload.replicas default payload.application.replicas default []
 // Replica-level metrics
 ++ flatten(
     (replicas default []) map ((replica, index) ->
-        (
+        do {
             var replicaId = replica.id default ("replica-" ++ index)
             var replicaAttributes = baseAttributes ++ {"mule.replica.id": replicaId}
             var replicaStatus = replica.state default replica.status default "UNKNOWN"
@@ -189,7 +189,7 @@ var replicas = payload.replicas default payload.application.replicas default []
                     attributes: replicaAttributes
                 }
             ]
-        )
+        }
     )
 )]]></ee:set-variable>
                 </ee:transform>

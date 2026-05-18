@@ -124,7 +124,7 @@ var baseAttributes = {
 // Worker-level metrics (CPU, memory, network per worker)
 ++ flatten(
     (payload default {}) pluck ((workerStats, workerId) ->
-        (
+        do {
             var workerAttributes = baseAttributes ++ {"mule.worker.id": workerId as String}
             var latestCpu = (workerStats.cpu[-1].value default 0)
             var latestMemUsed = (workerStats.memoryUsed[-1].value default 0)
@@ -176,7 +176,7 @@ var baseAttributes = {
                     attributes: workerAttributes
                 }
             ]
-        )
+        }
     )
 )]]></ee:set-variable>
                 </ee:transform>
