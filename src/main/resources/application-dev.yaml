@@ -1,0 +1,10 @@
+# Development/Sandbox Environment Overrides
+anypoint:
+  orgId: "YOUR_ORG_ID"
+  envId: "YOUR_SANDBOX_ENV_ID"
+  envName: "Sandbox"
+
+# Less frequent polling in dev to reduce noise
+scheduler:
+  frequency: "120000"
+  startDelay: "5000"

@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!--
+        CloudHub 2.0 Infrastructure Metrics Collection
+
+        CloudHub 2.0 uses the Application Manager (AMC) API for deployment management.
+        Metrics come from deployment specs (limits) and runtime status (actual usage).
+
+        API Flow:
+        1. GET /amc/application-manager/api/v2/organizations/{orgId}/environments/{envId}/deployments
+        2. For each deployment: extract replica status, resource specs
+
+        Metrics Collected:
+        - cloudhub2.replica.cpu.usage (millicores, gauge)
+        - cloudhub2.replica.cpu.limit (millicores, gauge)
+        - cloudhub2.replica.memory.usage (bytes, gauge)
+        - cloudhub2.replica.memory.limit (bytes, gauge)
+        - cloudhub2.replica.status (1=RUNNING/0=other, gauge)
+        - cloudhub2.deployment.status (1=RUNNING/0=other, gauge)
+        - cloudhub2.deployment.replica.count (count, gauge)
+    -->
+    <sub-flow name="cloudhub2-metrics-subflow">
+        <logger level="INFO" message="Collecting CloudHub 2.0 metrics for environment: #[vars.envName]"/>
+
+        <!-- List all deployments in the environment via AMC API -->
+        <http:request method="GET"
+                      config-ref="anypoint-api-config"
+                      path="#['/amc/application-manager/api/v2/organizations/' ++ p('anypoint.orgId') ++ '/environments/' ++ vars.envId ++ '/deployments']"
+                      responseTimeout="${http.responseTimeout}">
+            <http:headers><![CDATA[#[{
+                "Authorization": "Bearer " ++ vars.accessToken
+            }]]]></http:headers>
+        </http:request>
+
+        <!-- Filter to CloudHub 2.0 deployments and store -->
+        <ee:transform>
+            <ee:set-variable variableName="ch2Deployments"><![CDATA[%dw 2.0
+output application/java
+---
+// Filter to deployments targeting CloudHub 2.0 (provider = "MC" or target type = "cloudhub2")
+(payload.items default []) filter (item) ->
+    (item.target."type" default "") == "MC"
+    or (item.target.provider default "") == "MC"
+    or (item.application.status default "") != null]]></ee:set-variable>
+        </ee:transform>
+
+        <logger level="INFO" message="#['Found ' ++ sizeOf(vars.ch2Deployments default []) ++ ' CloudHub 2.0 deployments']"/>
+
+        <!-- Initialize metrics accumulator -->
+        <set-variable variableName="ch2Metrics" value="#[[]]"/>
+
+        <!-- Iterate over each deployment to collect replica metrics -->
+        <foreach collection="#[vars.ch2Deployments]">
+            <try>
+                <!-- Extract deployment metadata -->
+                <ee:transform>
+                    <ee:set-variable variableName="currentDeployment"><![CDATA[%dw 2.0
+output application/java
+---
+{
+    id: payload.id,
+    name: payload.name default payload.id,
+    status: payload.status default "UNKNOWN",
+    applicationStatus: payload.application.status default "UNKNOWN",
+    replicas: payload.target.replicas default 1,
+    // Resource specs (CPU in millicores, memory in bytes)
+    cpuLimit: payload.target.deploymentSettings.resources.cpu.limit default "0",
+    cpuReserved: payload.target.deploymentSettings.resources.cpu.reserved default "0",
+    memoryLimit: payload.target.deploymentSettings.resources.memory.limit default "0",
+    memoryReserved: payload.target.deploymentSettings.resources.memory.reserved default "0",
+    // Runtime info
+    runtimeVersion: payload.target.deploymentSettings.runtimeVersion default "unknown",
+    region: payload.target.provider default "unknown"
+}]]></ee:set-variable>
+                </ee:transform>
+
+                <!-- Get detailed deployment info including replica status -->
+                <http:request method="GET"
+                              config-ref="anypoint-api-config"
+                              path="#['/amc/application-manager/api/v2/organizations/' ++ p('anypoint.orgId') ++ '/environments/' ++ vars.envId ++ '/deployments/' ++ vars.currentDeployment.id]"
+                              responseTimeout="${http.responseTimeout}">
+                    <http:headers><![CDATA[#[{
+                        "Authorization": "Bearer " ++ vars.accessToken
+                    }]]]></http:headers>
+                </http:request>
+
+                <!-- Transform deployment details into dimensional metrics -->
+                <ee:transform>
+                    <ee:set-variable variableName="deploymentMetrics"><![CDATA[%dw 2.0
+output application/java
+var deployment = vars.currentDeployment
+var envName = vars.envName
+var envId = vars.envId
+var orgId = p('anypoint.orgId')
+var ts = now() as Number {unit: "seconds"}
+var baseAttributes = {
+    "mule.app.name": deployment.name,
+    "mule.env.name": envName,
+    "mule.env.id": envId,
+    "mule.org.id": orgId,
+    "mule.runtime.version": deployment.runtimeVersion,
+    "mule.region": deployment.region,
+    "mule.cloudhub.version": "2.0"
+}
+// Parse resource values (may come as strings like "500m" for millicores or "1000Mi" for MiB)
+fun parseCpuMillicores(val) =
+    if (val is String and val endsWith "m") (val replace "m" with "") as Number default 0
+    else if (val is String) (val as Number default 0) * 1000
+    else val as Number default 0
+fun parseMemoryBytes(val) =
+    if (val is String and val endsWith "Mi") ((val replace "Mi" with "") as Number default 0) * 1048576
+    else if (val is String and val endsWith "Gi") ((val replace "Gi" with "") as Number default 0) * 1073741824
+    else val as Number default 0
+var cpuLimitMillicores = parseCpuMillicores(deployment.cpuLimit)
+var memoryLimitBytes = parseMemoryBytes(deployment.memoryLimit)
+// Extract replica statuses from detailed response
+var replicas = payload.replicas default payload.application.replicas default []
+---
+// Deployment-level metrics
+[
+    {
+        name: "cloudhub2.deployment.status",
+        metricType: "gauge",
+        value: if (upper(deployment.applicationStatus) == "RUNNING") 1 else 0,
+        timestamp: ts,
+        attributes: baseAttributes
+    },
+    {
+        name: "cloudhub2.deployment.replica.count",
+        metricType: "gauge",
+        value: deployment.replicas,
+        timestamp: ts,
+        attributes: baseAttributes
+    }
+]
+// Replica-level metrics
+++ flatten(
+    (replicas default []) map ((replica, index) ->
+        (
+            var replicaId = replica.id default ("replica-" ++ index)
+            var replicaAttributes = baseAttributes ++ {"mule.replica.id": replicaId}
+            var replicaStatus = replica.state default replica.status default "UNKNOWN"
+            // Actual resource usage (if available from monitoring data)
+            var cpuUsage = replica.resources.cpu.usage default 0
+            var memoryUsage = replica.resources.memory.usage default 0
+            ---
+            [
+                {
+                    name: "cloudhub2.replica.cpu.usage",
+                    metricType: "gauge",
+                    value: cpuUsage,
+                    timestamp: ts,
+                    attributes: replicaAttributes
+                },
+                {
+                    name: "cloudhub2.replica.cpu.limit",
+                    metricType: "gauge",
+                    value: cpuLimitMillicores,
+                    timestamp: ts,
+                    attributes: replicaAttributes
+                },
+                {
+                    name: "cloudhub2.replica.memory.usage",
+                    metricType: "gauge",
+                    value: memoryUsage,
+                    timestamp: ts,
+                    attributes: replicaAttributes
+                },
+                {
+                    name: "cloudhub2.replica.memory.limit",
+                    metricType: "gauge",
+                    value: memoryLimitBytes,
+                    timestamp: ts,
+                    attributes: replicaAttributes
+                },
+                {
+                    name: "cloudhub2.replica.status",
+                    metricType: "gauge",
+                    value: if (upper(replicaStatus) == "RUNNING" or upper(replicaStatus) == "STARTED") 1 else 0,
+                    timestamp: ts,
+                    attributes: replicaAttributes
+                }
+            ]
+        )
+    )
+)]]></ee:set-variable>
+                </ee:transform>
+
+                <!-- Append this deployment's metrics to the accumulator -->
+                <set-variable variableName="ch2Metrics"
+                              value="#[vars.ch2Metrics ++ (vars.deploymentMetrics default [])]"/>
+
+                <error-handler>
+                    <on-error-continue type="ANY">
+                        <logger level="WARN"
+                                message="#['Failed to collect metrics for CH2 deployment: ' ++ (vars.currentDeployment.name default 'unknown') ++ ' - Error: ' ++ error.description]"/>
+                    </on-error-continue>
+                </error-handler>
+            </try>
+        </foreach>
+
+        <logger level="INFO" message="#['CloudHub 2.0 collection complete. Total metrics: ' ++ sizeOf(vars.ch2Metrics default [])]"/>
+
+        <!-- Set the output to the collected metrics -->
+        <set-payload value="#[vars.ch2Metrics]"/>
+    </sub-flow>
+
+</mule>

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!--
+        Anypoint Platform Authentication Sub-Flow
+        Uses Connected App (client_credentials grant) - best practice for M2M auth.
+        Caches token in Object Store with 50 min TTL (tokens expire at 60 min).
+    -->
+    <sub-flow name="anypoint-auth-subflow">
+        <!-- Try to retrieve cached token first -->
+        <try>
+            <os:retrieve key="anypoint-access-token"
+                         objectStore="token-object-store"
+                         target="accessToken"/>
+            <logger level="DEBUG" message="Using cached Anypoint Platform access token"/>
+            <error-handler>
+                <on-error-continue type="OS:KEY_NOT_FOUND">
+                    <!-- Token not cached or expired - acquire new token -->
+                    <logger level="INFO" message="Acquiring new Anypoint Platform access token via Connected App"/>
+                    <flow-ref name="anypoint-acquire-token-subflow"/>
+                </on-error-continue>
+            </error-handler>
+        </try>
+    </sub-flow>
+
+    <!-- Acquire a fresh OAuth token from Anypoint Platform -->
+    <sub-flow name="anypoint-acquire-token-subflow">
+        <!-- Build token request payload -->
+        <ee:transform>
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    grant_type: "client_credentials",
+    client_id: p('anypoint.clientId'),
+    client_secret: p('anypoint.clientSecret')
+}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+
+        <!-- POST to Anypoint OAuth token endpoint -->
+        <http:request method="POST"
+                      config-ref="anypoint-api-config"
+                      path="/accounts/api/v2/oauth2/token"
+                      responseTimeout="${http.responseTimeout}">
+            <http:headers><![CDATA[#[{
+                "Content-Type": "application/json"
+            }]]]></http:headers>
+        </http:request>
+
+        <!-- Extract access_token from response -->
+        <ee:transform>
+            <ee:set-variable variableName="accessToken"><![CDATA[%dw 2.0
+output application/java
+---
+payload.access_token]]></ee:set-variable>
+        </ee:transform>
+
+        <!-- Cache the token in Object Store -->
+        <os:store key="anypoint-access-token"
+                  objectStore="token-object-store">
+            <os:value>#[vars.accessToken]</os:value>
+        </os:store>
+
+        <logger level="INFO" message="Successfully acquired and cached Anypoint Platform access token"/>
+    </sub-flow>
+
+    <!-- Invalidate cached token (called on 401 responses) -->
+    <sub-flow name="anypoint-invalidate-token-subflow">
+        <try>
+            <os:remove key="anypoint-access-token"
+                       objectStore="token-object-store"/>
+            <logger level="WARN" message="Invalidated cached Anypoint Platform token due to authentication failure"/>
+            <error-handler>
+                <on-error-continue type="OS:KEY_NOT_FOUND">
+                    <logger level="DEBUG" message="Token was already expired/removed from cache"/>
+                </on-error-continue>
+            </error-handler>
+        </try>
+    </sub-flow>
+
+</mule>

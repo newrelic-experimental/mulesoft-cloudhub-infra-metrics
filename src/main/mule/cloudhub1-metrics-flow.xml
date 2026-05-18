@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!--
+        CloudHub 1.0 Infrastructure Metrics Collection
+
+        API Flow:
+        1. GET /cloudhub/api/v2/applications - List all apps in the environment
+        2. For each app: GET /cloudhub/api/v2/applications/{domain}/statistics - Worker stats
+
+        Metrics Collected:
+        - cloudhub.worker.cpu.usage (%, gauge)
+        - cloudhub.worker.memory.usage (bytes, gauge)
+        - cloudhub.worker.memory.total (bytes, gauge)
+        - cloudhub.worker.memory.percentage (%, gauge)
+        - cloudhub.worker.network.in (bytes, counter)
+        - cloudhub.worker.network.out (bytes, counter)
+        - cloudhub.app.status (1=STARTED/0=other, gauge)
+        - cloudhub.app.worker.count (count, gauge)
+    -->
+    <sub-flow name="cloudhub1-metrics-subflow">
+        <logger level="INFO" message="Collecting CloudHub 1.0 metrics for environment: #[vars.envName]"/>
+
+        <!-- List all applications in the environment -->
+        <http:request method="GET"
+                      config-ref="anypoint-api-config"
+                      path="/cloudhub/api/v2/applications"
+                      responseTimeout="${http.responseTimeout}">
+            <http:headers><![CDATA[#[{
+                "Authorization": "Bearer " ++ vars.accessToken,
+                "X-ANYPNT-ENV-ID": vars.envId,
+                "X-ANYPNT-ORG-ID": p('anypoint.orgId')
+            }]]]></http:headers>
+        </http:request>
+
+        <!-- Store application list for iteration -->
+        <ee:transform>
+            <ee:set-variable variableName="ch1Applications"><![CDATA[%dw 2.0
+output application/java
+---
+payload]]></ee:set-variable>
+        </ee:transform>
+
+        <logger level="INFO" message="#['Found ' ++ sizeOf(vars.ch1Applications default []) ++ ' CloudHub 1.0 applications']"/>
+
+        <!-- Initialize metrics accumulator -->
+        <set-variable variableName="ch1Metrics" value="#[[]]"/>
+
+        <!-- Iterate over each application to collect worker statistics -->
+        <foreach collection="#[vars.ch1Applications]">
+            <try>
+                <!-- Store app metadata for this iteration -->
+                <ee:transform>
+                    <ee:set-variable variableName="currentApp"><![CDATA[%dw 2.0
+output application/java
+---
+{
+    domain: payload.domain,
+    fullDomain: payload.fullDomain default payload.domain,
+    status: payload.status,
+    workerCount: payload.workers."type".weight default 1,
+    workerType: payload.workers."type".name default "unknown",
+    region: payload.region default "unknown",
+    runtimeVersion: payload.muleVersion.version default "unknown"
+}]]></ee:set-variable>
+                </ee:transform>
+
+                <!-- Fetch worker statistics for this application -->
+                <http:request method="GET"
+                              config-ref="anypoint-api-config"
+                              path="#['/cloudhub/api/v2/applications/' ++ vars.currentApp.domain ++ '/statistics']"
+                              responseTimeout="${http.responseTimeout}">
+                    <http:headers><![CDATA[#[{
+                        "Authorization": "Bearer " ++ vars.accessToken,
+                        "X-ANYPNT-ENV-ID": vars.envId,
+                        "X-ANYPNT-ORG-ID": p('anypoint.orgId')
+                    }]]]></http:headers>
+                </http:request>
+
+                <!-- Transform worker statistics into dimensional metrics -->
+                <ee:transform>
+                    <ee:set-variable variableName="appMetrics"><![CDATA[%dw 2.0
+output application/java
+var app = vars.currentApp
+var envName = vars.envName
+var envId = vars.envId
+var orgId = p('anypoint.orgId')
+var ts = now() as Number {unit: "seconds"}
+var baseAttributes = {
+    "mule.app.name": app.domain,
+    "mule.env.name": envName,
+    "mule.env.id": envId,
+    "mule.org.id": orgId,
+    "mule.worker.type": app.workerType,
+    "mule.region": app.region,
+    "mule.runtime.version": app.runtimeVersion,
+    "mule.cloudhub.version": "1.0"
+}
+---
+// Application-level metrics (status, worker count)
+[
+    {
+        name: "cloudhub.app.status",
+        metricType: "gauge",
+        value: if (upper(app.status) == "STARTED") 1 else 0,
+        timestamp: ts,
+        attributes: baseAttributes
+    },
+    {
+        name: "cloudhub.app.worker.count",
+        metricType: "gauge",
+        value: app.workerCount,
+        timestamp: ts,
+        attributes: baseAttributes
+    }
+]
+// Worker-level metrics (CPU, memory, network per worker)
+++ flatten(
+    (payload default {}) pluck ((workerStats, workerId) ->
+        (
+            var workerAttributes = baseAttributes ++ {"mule.worker.id": workerId as String}
+            var latestCpu = (workerStats.cpu[-1].value default 0)
+            var latestMemUsed = (workerStats.memoryUsed[-1].value default 0)
+            var latestMemTotal = (workerStats.memoryTotal[-1].value default 0)
+            var latestNetIn = (workerStats.networkIn[-1].value default 0)
+            var latestNetOut = (workerStats.networkOut[-1].value default 0)
+            ---
+            [
+                {
+                    name: "cloudhub.worker.cpu.usage",
+                    metricType: "gauge",
+                    value: latestCpu,
+                    timestamp: ts,
+                    attributes: workerAttributes
+                },
+                {
+                    name: "cloudhub.worker.memory.usage",
+                    metricType: "gauge",
+                    value: latestMemUsed,
+                    timestamp: ts,
+                    attributes: workerAttributes
+                },
+                {
+                    name: "cloudhub.worker.memory.total",
+                    metricType: "gauge",
+                    value: latestMemTotal,
+                    timestamp: ts,
+                    attributes: workerAttributes
+                },
+                {
+                    name: "cloudhub.worker.memory.percentage",
+                    metricType: "gauge",
+                    value: if (latestMemTotal > 0) (latestMemUsed / latestMemTotal * 100) else 0,
+                    timestamp: ts,
+                    attributes: workerAttributes
+                },
+                {
+                    name: "cloudhub.worker.network.in",
+                    metricType: "count",
+                    value: latestNetIn,
+                    timestamp: ts,
+                    attributes: workerAttributes
+                },
+                {
+                    name: "cloudhub.worker.network.out",
+                    metricType: "count",
+                    value: latestNetOut,
+                    timestamp: ts,
+                    attributes: workerAttributes
+                }
+            ]
+        )
+    )
+)]]></ee:set-variable>
+                </ee:transform>
+
+                <!-- Append this app's metrics to the accumulator -->
+                <set-variable variableName="ch1Metrics"
+                              value="#[vars.ch1Metrics ++ (vars.appMetrics default [])]"/>
+
+                <error-handler>
+                    <on-error-continue type="ANY">
+                        <!-- Graceful degradation: skip this app, continue with others -->
+                        <logger level="WARN"
+                                message="#['Failed to collect metrics for app: ' ++ (vars.currentApp.domain default 'unknown') ++ ' - Error: ' ++ error.description]"/>
+                    </on-error-continue>
+                </error-handler>
+            </try>
+        </foreach>
+
+        <logger level="INFO" message="#['CloudHub 1.0 collection complete. Total metrics: ' ++ sizeOf(vars.ch1Metrics default [])]"/>
+
+        <!-- Set the output to the collected metrics -->
+        <set-payload value="#[vars.ch1Metrics]"/>
+    </sub-flow>
+
+</mule>

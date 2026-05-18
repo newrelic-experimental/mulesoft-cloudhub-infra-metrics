@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!--
+        New Relic Metric API Ingest Sub-Flow
+
+        Transforms collected metrics into New Relic Metric API format and sends them
+        in batches. The NR Metric API accepts JSON payloads with dimensional metrics.
+
+        Endpoint: https://metric-api.newrelic.com/metric/v1
+        Auth: Api-Key header (NR Ingest License Key)
+        Payload limit: 1MB per POST
+        Batch size: 500 metrics per request (configurable)
+
+        NR Metric API Format:
+        [{
+            "metrics": [{
+                "name": "metric.name",
+                "type": "gauge|count|summary",
+                "value": 123.45,
+                "timestamp": 1703001600,
+                "attributes": { "key": "value" }
+            }]
+        }]
+    -->
+    <sub-flow name="newrelic-ingest-subflow">
+        <logger level="INFO"
+                message="#['Sending ' ++ sizeOf(vars.allMetrics default []) ++ ' metrics to New Relic Metric API']"/>
+
+        <!-- Skip if no metrics collected -->
+        <choice>
+            <when expression="#[sizeOf(vars.allMetrics default []) == 0]">
+                <logger level="WARN" message="No metrics to send to New Relic. Skipping ingest."/>
+            </when>
+            <otherwise>
+                <!-- Split metrics into batches -->
+                <ee:transform>
+                    <ee:set-variable variableName="metricBatches"><![CDATA[%dw 2.0
+output application/java
+var batchSize = p('newrelic.batchSize') as Number default 500
+---
+vars.allMetrics divideBy batchSize]]></ee:set-variable>
+                </ee:transform>
+
+                <logger level="DEBUG"
+                        message="#['Split into ' ++ sizeOf(vars.metricBatches default []) ++ ' batches']"/>
+
+                <!-- Send each batch to New Relic -->
+                <foreach collection="#[vars.metricBatches]">
+                    <try>
+                        <!-- Transform batch to NR Metric API JSON format -->
+                        <ee:transform>
+                            <ee:message>
+                                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+[{
+    "metrics": payload map (m) -> {
+        "name": m.name,
+        "type": m.metricType,
+        "value": m.value,
+        "timestamp": m.timestamp,
+        "attributes": m.attributes
+    }
+}]]]></ee:set-payload>
+                            </ee:message>
+                        </ee:transform>
+
+                        <!-- POST to New Relic Metric API -->
+                        <http:request method="POST"
+                                      config-ref="newrelic-api-config"
+                                      path="/metric/v1"
+                                      responseTimeout="${http.responseTimeout}">
+                            <http:headers><![CDATA[#[{
+                                "Api-Key": p('newrelic.licenseKey'),
+                                "Content-Type": "application/json"
+                            }]]]></http:headers>
+                        </http:request>
+
+                        <!-- Validate response -->
+                        <choice>
+                            <when expression="#[attributes.statusCode == 200 or attributes.statusCode == 202]">
+                                <logger level="DEBUG"
+                                        message="#['Batch sent successfully. NR response: ' ++ attributes.statusCode]"/>
+                            </when>
+                            <otherwise>
+                                <logger level="WARN"
+                                        message="#['New Relic returned unexpected status: ' ++ attributes.statusCode ++ ' - Body: ' ++ payload]"/>
+                            </otherwise>
+                        </choice>
+
+                        <error-handler>
+                            <on-error-continue type="ANY">
+                                <logger level="ERROR"
+                                        message="#['Failed to send metric batch to New Relic: ' ++ error.description]"/>
+                            </on-error-continue>
+                        </error-handler>
+                    </try>
+                </foreach>
+
+                <logger level="INFO" message="New Relic metric ingest complete."/>
+            </otherwise>
+        </choice>
+    </sub-flow>
+
+</mule>

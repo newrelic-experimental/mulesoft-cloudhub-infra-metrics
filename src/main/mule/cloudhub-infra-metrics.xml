@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!--
+        CloudHub Infrastructure Metrics Collector - Main Orchestrator Flow
+
+        This flow runs on a fixed schedule (default: every 60 seconds) and orchestrates:
+        1. Authentication to Anypoint Platform (Connected App / client_credentials)
+        2. Parallel collection of CloudHub 1.0 worker stats and CloudHub 2.0 replica metrics
+        3. Aggregation and batch submission to New Relic Metric API
+
+        Deployment: Deploy as a 0.1 vCore app on CloudHub (minimal footprint).
+        The app monitors all other applications in the configured environment.
+    -->
+    <flow name="cloudhub-infra-metrics-main-flow">
+        <!-- Scheduler: triggers metric collection at configured interval -->
+        <scheduler>
+            <scheduling-strategy>
+                <fixed-frequency frequency="${scheduler.frequency}"
+                                 startDelay="${scheduler.startDelay}"
+                                 timeUnit="MILLISECONDS"/>
+            </scheduling-strategy>
+        </scheduler>
+
+        <logger level="INFO" message="=== CloudHub Infrastructure Metrics Collection Started ==="/>
+
+        <!-- Step 1: Authenticate to Anypoint Platform -->
+        <flow-ref name="anypoint-auth-subflow"/>
+
+        <!-- Step 2: Set environment context -->
+        <set-variable variableName="envId" value="${anypoint.envId}"/>
+        <set-variable variableName="envName" value="${anypoint.envName}"/>
+
+        <!-- Step 3: Collect metrics from CloudHub 1.0 and 2.0 in parallel -->
+        <scatter-gather>
+            <!-- Route 1: CloudHub 1.0 Worker Metrics -->
+            <route>
+                <choice>
+                    <when expression="#[p('anypoint.collectCH1') == 'true']">
+                        <flow-ref name="cloudhub1-metrics-subflow"/>
+                    </when>
+                    <otherwise>
+                        <set-payload value="#[[]]"/>
+                        <logger level="DEBUG" message="CloudHub 1.0 collection disabled (collectCH1=false)"/>
+                    </otherwise>
+                </choice>
+            </route>
+
+            <!-- Route 2: CloudHub 2.0 Replica Metrics -->
+            <route>
+                <choice>
+                    <when expression="#[p('anypoint.collectCH2') == 'true']">
+                        <flow-ref name="cloudhub2-metrics-subflow"/>
+                    </when>
+                    <otherwise>
+                        <set-payload value="#[[]]"/>
+                        <logger level="DEBUG" message="CloudHub 2.0 collection disabled (collectCH2=false)"/>
+                    </otherwise>
+                </choice>
+            </route>
+        </scatter-gather>
+
+        <!-- Step 4: Aggregate metrics from both routes -->
+        <ee:transform>
+            <ee:set-variable variableName="allMetrics"><![CDATA[%dw 2.0
+output application/java
+---
+// Combine metrics from scatter-gather routes (each route payload is a list of metrics)
+flatten(payload..payload default [])]]></ee:set-variable>
+        </ee:transform>
+
+        <logger level="INFO"
+                message="#['Total metrics collected: ' ++ sizeOf(vars.allMetrics default []) ++ ' (CH1 + CH2)']"/>
+
+        <!-- Step 5: Send all metrics to New Relic -->
+        <flow-ref name="newrelic-ingest-subflow"/>
+
+        <logger level="INFO" message="=== CloudHub Infrastructure Metrics Collection Complete ==="/>
+
+        <!-- Global Error Handler -->
+        <error-handler>
+            <on-error-continue type="HTTP:UNAUTHORIZED">
+                <!-- Token expired mid-collection: invalidate and log -->
+                <logger level="ERROR"
+                        message="Authentication failure (401). Invalidating cached token for next cycle."/>
+                <flow-ref name="anypoint-invalidate-token-subflow"/>
+            </on-error-continue>
+            <on-error-continue type="HTTP:TOO_MANY_REQUESTS">
+                <logger level="WARN"
+                        message="Anypoint Platform rate limit hit (429). Will retry on next scheduled cycle."/>
+            </on-error-continue>
+            <on-error-continue type="ANY">
+                <logger level="ERROR"
+                        message="#['CRITICAL: Metric collection failed - ' ++ error.errorType.identifier ++ ': ' ++ error.description]"/>
+            </on-error-continue>
+        </error-handler>
+    </flow>
+
+</mule>

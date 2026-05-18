@@ -1,0 +1,10 @@
+# Production Environment Overrides
+anypoint:
+  orgId: "YOUR_ORG_ID"
+  envId: "YOUR_PROD_ENV_ID"
+  envName: "Production"
+
+# 60 second polling in production
+scheduler:
+  frequency: "60000"
+  startDelay: "10000"

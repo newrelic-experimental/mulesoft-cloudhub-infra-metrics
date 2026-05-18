@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+        http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd">
+
+    <!-- Secure Properties Configuration -->
+    <secure-properties:config name="secure-properties-config"
+                              file="application-${mule.env}.yaml"
+                              key="${secure.properties.key}">
+        <secure-properties:encrypt algorithm="Blowfish"/>
+    </secure-properties:config>
+
+    <!-- Configuration Properties -->
+    <configuration-properties file="application.yaml"/>
+    <configuration-properties file="application-${mule.env}.yaml"/>
+
+    <!-- HTTP Request Configuration: Anypoint Platform APIs -->
+    <http:request-config name="anypoint-api-config">
+        <http:request-connection host="anypoint.mulesoft.com"
+                                 port="443"
+                                 protocol="HTTPS">
+            <http:client-socket-properties>
+                <http:tcp-client-socket-properties connectionTimeout="30000"/>
+            </http:client-socket-properties>
+        </http:request-connection>
+    </http:request-config>
+
+    <!-- HTTP Request Configuration: New Relic Metric API -->
+    <http:request-config name="newrelic-api-config">
+        <http:request-connection host="metric-api.newrelic.com"
+                                 port="443"
+                                 protocol="HTTPS">
+            <http:client-socket-properties>
+                <http:tcp-client-socket-properties connectionTimeout="30000"/>
+            </http:client-socket-properties>
+        </http:request-connection>
+    </http:request-config>
+
+    <!-- Object Store: Token Cache (TTL 50 minutes, expires before 60 min token lifetime) -->
+    <os:object-store name="token-object-store"
+                     persistent="false"
+                     entryTtl="50"
+                     entryTtlUnit="MINUTES"
+                     expirationInterval="60"
+                     expirationIntervalUnit="SECONDS"/>
+
+</mule>

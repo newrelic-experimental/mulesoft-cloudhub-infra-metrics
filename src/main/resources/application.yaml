@@ -1,0 +1,35 @@
+# CloudHub Infrastructure Metrics Collector - Default Configuration
+# Override per environment using application-{env}.yaml and -Dmule.env=prod
+
+# Anypoint Platform Configuration
+anypoint:
+  baseUrl: "https://anypoint.mulesoft.com"
+  clientId: "${secure::anypoint.clientId}"
+  clientSecret: "${secure::anypoint.clientSecret}"
+  orgId: "${anypoint.orgId}"
+  envId: "${anypoint.envId}"
+  envName: "${anypoint.envName}"
+  # Feature flags - enable/disable collection per CloudHub version
+  collectCH1: "true"
+  collectCH2: "true"
+
+# New Relic Metric API Configuration
+newrelic:
+  metricApiUrl: "https://metric-api.newrelic.com/metric/v1"
+  licenseKey: "${secure::newrelic.licenseKey}"
+  # Max metrics per batch POST (stay under 1MB payload limit)
+  batchSize: "500"
+
+# Scheduler Configuration
+scheduler:
+  # Polling frequency in milliseconds (default: 60 seconds)
+  frequency: "60000"
+  # Initial delay before first poll (default: 10 seconds)
+  startDelay: "10000"
+
+# HTTP Configuration
+http:
+  # Response timeout for API calls in milliseconds
+  responseTimeout: "30000"
+  # Max retries for transient failures
+  maxRetries: "3"
