@@ -67,11 +67,12 @@
 
         <!-- Step 4: Aggregate metrics from both routes -->
         <ee:transform>
-            <ee:set-variable variableName="allMetrics"><![CDATA[%dw 2.0
+            <ee:variables>
+                <ee:set-variable variableName="allMetrics"><![CDATA[%dw 2.0
 output application/java
 ---
-// Combine metrics from scatter-gather routes (each route payload is a list of metrics)
 flatten(payload..payload default [])]]></ee:set-variable>
+            </ee:variables>
         </ee:transform>
 
         <logger level="INFO"

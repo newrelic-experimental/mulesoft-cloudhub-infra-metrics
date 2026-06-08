@@ -1,0 +1,477 @@
+{
+  "name": "MuleSoft CloudHub 2.0 Infrastructure",
+  "description": "Infrastructure metrics for MuleSoft CloudHub 2.0 workloads - CPU, Memory, GC, Threads, Deployment Status, and Application Health",
+  "permissions": "PUBLIC_READ_WRITE",
+  "pages": [
+    {
+      "name": "Infrastructure Overview",
+      "description": null,
+      "widgets": [
+        {
+          "title": "Process CPU Utilization (%)",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 8,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT average(process.cpu.utilization) * 100 AS 'CPU %' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "",
+          "layout": {
+            "column": 9,
+            "row": 1,
+            "width": 4,
+            "height": 6
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.markdown"
+          },
+          "rawConfiguration": {
+            "text": "# MuleSoft CloudHub 2.0\n\nInfrastructure visibility for CloudHub 2.0 workloads.\n\n**Metrics (v1.6.0 Agent):**\n- `process.cpu.utilization` - JVM CPU %\n- `jvm.memory.heap.usage` - Heap bytes\n- `jvm.gc.collection_time` - GC duration\n- `jvm.thread.count` - Thread count\n- `system.workload.utilization` - System load\n\n**Infra Collector:**\n- Deployment status\n- Replica count & health\n\n**Alerts:**\n- CPU > 80% for 5 min\n- Memory > 85% for 5 min\n- GC time spike\n- App DOWN"
+          }
+        },
+        {
+          "title": "JVM Heap Memory Usage (MB)",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 8,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT average(jvm.memory.heap.usage) / 1048576 AS 'Heap MB' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Deployment Status",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT latest(cloudhub2.deployment.status) AS 'Status' FACET mule.app.name SINCE 5 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Replica Count",
+          "layout": {
+            "column": 5,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.billboard"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT latest(cloudhub2.deployment.replica.count) AS 'Replicas' FACET mule.app.name SINCE 5 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Current CPU % by App",
+          "layout": {
+            "column": 9,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT latest(process.cpu.utilization) * 100 AS 'CPU %' FACET service.name SINCE 5 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "GC Collection Time (ms)",
+          "layout": {
+            "column": 1,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT latest(jvm.gc.collection_time) AS 'GC Time ms' FACET service.name, jvm.gc.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "JVM Thread Count",
+          "layout": {
+            "column": 7,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT sum(jvm.thread.count) AS 'Threads' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Flow Traffic (requests/min)",
+          "layout": {
+            "column": 1,
+            "row": 13,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT rate(sum(mule.flow.traffic.total), 1 minute) AS 'Requests/min' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Flow Latency (ms)",
+          "layout": {
+            "column": 5,
+            "row": 13,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT average(mule.flow.latency) AS 'Avg Latency ms' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Flow Errors",
+          "layout": {
+            "column": 9,
+            "row": 13,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT sum(mule.flow.errors.total) AS 'Errors' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "HTTP Server Request Duration (ms)",
+          "layout": {
+            "column": 1,
+            "row": 16,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT average(http.server.request.duration) AS 'HTTP Server Duration ms' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "HTTP Client Request Duration (ms)",
+          "layout": {
+            "column": 7,
+            "row": 16,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT average(http.client.request.duration) AS 'HTTP Client Duration ms' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deployment & Replica Health",
+      "description": null,
+      "widgets": [
+        {
+          "title": "Deployment Inventory",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 12,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT latest(cloudhub2.deployment.status) AS 'Status', latest(cloudhub2.deployment.replica.count) AS 'Replicas', latest(mule.runtime.version) AS 'Runtime', latest(mule.region) AS 'Region' FACET mule.app.name SINCE 10 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Replica Status History",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT latest(cloudhub2.replica.status) FACET mule.app.name, mule.replica.id SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Deployment Status Over Time",
+          "layout": {
+            "column": 7,
+            "row": 4,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT latest(cloudhub2.deployment.status) FACET mule.app.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "CPU % by App",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT average(process.cpu.utilization) * 100 AS 'CPU %' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Memory by App (MB)",
+          "layout": {
+            "column": 7,
+            "row": 7,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT average(jvm.memory.heap.usage) / 1048576 AS 'Heap MB' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Peak CPU % by App",
+          "layout": {
+            "column": 1,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT max(process.cpu.utilization) * 100 AS 'Peak CPU %' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Peak Memory by App (MB)",
+          "layout": {
+            "column": 7,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT max(jvm.memory.heap.usage) / 1048576 AS 'Peak Heap MB' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "GC Time by App & Collector",
+          "layout": {
+            "column": 1,
+            "row": 13,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT latest(jvm.gc.collection_time) AS 'GC Time ms' FACET service.name, jvm.gc.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Thread Count by App",
+          "layout": {
+            "column": 7,
+            "row": 13,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 1074083,
+                "query": "FROM Metric SELECT sum(jvm.thread.count) AS 'Threads' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variables": []
+}

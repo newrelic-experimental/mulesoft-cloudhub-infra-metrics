@@ -1,8 +1,9 @@
 {
-  "minMuleVersion": "4.9.2",
-  "secureProperties": [
-    "anypoint.clientId",
-    "anypoint.clientSecret",
-    "newrelic.licenseKey"
-  ]
+    "minMuleVersion": "4.9.2",
+    "javaSpecificationVersions": ["17"],
+    "secureProperties": [
+        "anypoint.clientId",
+        "anypoint.clientSecret",
+        "newrelic.licenseKey"
+    ]
 }

@@ -10,32 +10,23 @@
 
     <!-- Configuration Properties
          Sensitive values (clientId, clientSecret, licenseKey) are injected as
-         CloudHub secure application properties at deployment time.
-         They are referenced via ${anypoint.clientId} etc. in the YAML files. -->
-    <!-- Configuration Properties -->
+         CloudHub secure application properties at deployment time. -->
     <configuration-properties file="application.yaml"/>
-    <configuration-properties file="application-${mule.env}.yaml"/>
 
     <!-- HTTP Request Configuration: Anypoint Platform APIs -->
-    <http:request-config name="anypoint-api-config">
+    <http:request-config name="anypoint-api-config"
+                         responseTimeout="${http.responseTimeout}">
         <http:request-connection host="anypoint.mulesoft.com"
                                  port="443"
-                                 protocol="HTTPS">
-            <http:client-socket-properties>
-                <http:tcp-client-socket-properties connectionTimeout="30000"/>
-            </http:client-socket-properties>
-        </http:request-connection>
+                                 protocol="HTTPS"/>
     </http:request-config>
 
     <!-- HTTP Request Configuration: New Relic Metric API -->
-    <http:request-config name="newrelic-api-config">
+    <http:request-config name="newrelic-api-config"
+                         responseTimeout="${http.responseTimeout}">
         <http:request-connection host="metric-api.newrelic.com"
                                  port="443"
-                                 protocol="HTTPS">
-            <http:client-socket-properties>
-                <http:tcp-client-socket-properties connectionTimeout="30000"/>
-            </http:client-socket-properties>
-        </http:request-connection>
+                                 protocol="HTTPS"/>
     </http:request-config>
 
     <!-- Object Store: Token Cache (TTL 50 minutes, expires before 60 min token lifetime) -->

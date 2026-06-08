@@ -1,0 +1,14 @@
+# Credentials - never commit
+.env
+*.properties.local
+
+# IDE files
+.idea/
+*.iml
+
+# Build output
+target/
+
+# OS files
+.DS_Store
+Thumbs.db

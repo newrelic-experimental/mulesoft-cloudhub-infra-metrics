@@ -35,21 +35,19 @@
                       config-ref="anypoint-api-config"
                       path="#['/amc/application-manager/api/v2/organizations/' ++ p('anypoint.orgId') ++ '/environments/' ++ vars.envId ++ '/deployments']"
                       responseTimeout="${http.responseTimeout}">
-            <http:headers><![CDATA[#[{
-                "Authorization": "Bearer " ++ vars.accessToken
-            }]]]></http:headers>
+            <http:headers><![CDATA[#[{"Authorization": "Bearer " ++ vars.accessToken}]]]></http:headers>
         </http:request>
 
         <!-- Filter to CloudHub 2.0 deployments and store -->
         <ee:transform>
-            <ee:set-variable variableName="ch2Deployments"><![CDATA[%dw 2.0
+            <ee:variables>
+                <ee:set-variable variableName="ch2Deployments"><![CDATA[%dw 2.0
 output application/java
 ---
-// Filter to deployments targeting CloudHub 2.0 (provider = "MC" or target type = "cloudhub2")
-(payload.items default []) filter (item) ->
-    (item.target."type" default "") == "MC"
-    or (item.target.provider default "") == "MC"
-    or (item.application.status default "") != null]]></ee:set-variable>
+(payload.items default []) filter ((item) ->
+    (item.target."type" default "") == "MC" or (item.target.provider default "") == "MC" or (item.application.status != null)
+)]]></ee:set-variable>
+            </ee:variables>
         </ee:transform>
 
         <logger level="INFO" message="#['Found ' ++ sizeOf(vars.ch2Deployments default []) ++ ' CloudHub 2.0 deployments']"/>
@@ -62,7 +60,8 @@ output application/java
             <try>
                 <!-- Extract deployment metadata -->
                 <ee:transform>
-                    <ee:set-variable variableName="currentDeployment"><![CDATA[%dw 2.0
+                    <ee:variables>
+                        <ee:set-variable variableName="currentDeployment"><![CDATA[%dw 2.0
 output application/java
 ---
 {
@@ -80,6 +79,7 @@ output application/java
     runtimeVersion: payload.target.deploymentSettings.runtimeVersion default "unknown",
     region: payload.target.provider default "unknown"
 }]]></ee:set-variable>
+                    </ee:variables>
                 </ee:transform>
 
                 <!-- Get detailed deployment info including replica status -->
@@ -94,104 +94,128 @@ output application/java
 
                 <!-- Transform deployment details into dimensional metrics -->
                 <ee:transform>
-                    <ee:set-variable variableName="deploymentMetrics"><![CDATA[%dw 2.0
+                    <ee:variables>
+                        <ee:set-variable variableName="deploymentMetrics"><![CDATA[%dw 2.0
 output application/java
-var deployment = vars.currentDeployment
-var envName = vars.envName
-var envId = vars.envId
-var orgId = p('anypoint.orgId')
-var ts = now() as Number {unit: "seconds"}
-var baseAttributes = {
-    "mule.app.name": deployment.name,
-    "mule.env.name": envName,
-    "mule.env.id": envId,
-    "mule.org.id": orgId,
-    "mule.runtime.version": deployment.runtimeVersion,
-    "mule.region": deployment.region,
-    "mule.cloudhub.version": "2.0"
-}
-// Parse resource values (may come as strings like "500m" for millicores or "1000Mi" for MiB)
-fun parseCpuMillicores(val) =
-    if (val is String and val endsWith "m") (val replace "m" with "") as Number default 0
-    else if (val is String) (val as Number default 0) * 1000
-    else val as Number default 0
-fun parseMemoryBytes(val) =
-    if (val is String and val endsWith "Mi") ((val replace "Mi" with "") as Number default 0) * 1048576
-    else if (val is String and val endsWith "Gi") ((val replace "Gi" with "") as Number default 0) * 1073741824
-    else val as Number default 0
-var cpuLimitMillicores = parseCpuMillicores(deployment.cpuLimit)
-var memoryLimitBytes = parseMemoryBytes(deployment.memoryLimit)
-// Extract replica statuses from detailed response
-var replicas = payload.replicas default payload.application.replicas default []
 ---
-// Deployment-level metrics
 [
     {
         name: "cloudhub2.deployment.status",
         metricType: "gauge",
-        value: if (upper(deployment.applicationStatus) == "RUNNING") 1 else 0,
-        timestamp: ts,
-        attributes: baseAttributes
+        value: if (upper(vars.currentDeployment.applicationStatus) == "RUNNING") 1 else 0,
+        timestamp: now() as Number,
+        attributes: {
+            "mule.app.name": vars.currentDeployment.name,
+            "mule.env.name": vars.envName,
+            "mule.env.id": vars.envId,
+            "mule.org.id": p('anypoint.orgId'),
+            "mule.runtime.version": payload.target.deploymentSettings.runtimeVersion default vars.currentDeployment.runtimeVersion default "unknown",
+            "mule.region": vars.currentDeployment.region,
+            "mule.cloudhub.version": "2.0"
+        }
     },
     {
         name: "cloudhub2.deployment.replica.count",
         metricType: "gauge",
-        value: deployment.replicas,
-        timestamp: ts,
-        attributes: baseAttributes
-    }
-]
-// Replica-level metrics
-++ flatten(
-    (replicas default []) map ((replica, index) ->
-        do {
-            var replicaId = replica.id default ("replica-" ++ index)
-            var replicaAttributes = baseAttributes ++ {"mule.replica.id": replicaId}
-            var replicaStatus = replica.state default replica.status default "UNKNOWN"
-            // Actual resource usage (if available from monitoring data)
-            var cpuUsage = replica.resources.cpu.usage default 0
-            var memoryUsage = replica.resources.memory.usage default 0
-            ---
-            [
-                {
-                    name: "cloudhub2.replica.cpu.usage",
-                    metricType: "gauge",
-                    value: cpuUsage,
-                    timestamp: ts,
-                    attributes: replicaAttributes
-                },
-                {
-                    name: "cloudhub2.replica.cpu.limit",
-                    metricType: "gauge",
-                    value: cpuLimitMillicores,
-                    timestamp: ts,
-                    attributes: replicaAttributes
-                },
-                {
-                    name: "cloudhub2.replica.memory.usage",
-                    metricType: "gauge",
-                    value: memoryUsage,
-                    timestamp: ts,
-                    attributes: replicaAttributes
-                },
-                {
-                    name: "cloudhub2.replica.memory.limit",
-                    metricType: "gauge",
-                    value: memoryLimitBytes,
-                    timestamp: ts,
-                    attributes: replicaAttributes
-                },
-                {
-                    name: "cloudhub2.replica.status",
-                    metricType: "gauge",
-                    value: if (upper(replicaStatus) == "RUNNING" or upper(replicaStatus) == "STARTED") 1 else 0,
-                    timestamp: ts,
-                    attributes: replicaAttributes
-                }
-            ]
+        value: vars.currentDeployment.replicas,
+        timestamp: now() as Number,
+        attributes: {
+            "mule.app.name": vars.currentDeployment.name,
+            "mule.env.name": vars.envName,
+            "mule.env.id": vars.envId,
+            "mule.org.id": p('anypoint.orgId'),
+            "mule.runtime.version": payload.target.deploymentSettings.runtimeVersion default vars.currentDeployment.runtimeVersion default "unknown",
+            "mule.region": vars.currentDeployment.region,
+            "mule.cloudhub.version": "2.0"
         }
+    }
+] ++ flatten(
+    (payload.replicas default payload.application.replicas default []) map ((replica, index) ->
+        [
+            {
+                name: "cloudhub2.replica.cpu.usage",
+                metricType: "gauge",
+                value: (replica.resources.cpu.usage default 0),
+                timestamp: now() as Number,
+                attributes: {
+                    "mule.app.name": vars.currentDeployment.name,
+                    "mule.env.name": vars.envName,
+                    "mule.env.id": vars.envId,
+                    "mule.org.id": p('anypoint.orgId'),
+                    "mule.runtime.version": payload.target.deploymentSettings.runtimeVersion default vars.currentDeployment.runtimeVersion default "unknown",
+                    "mule.region": vars.currentDeployment.region,
+                    "mule.cloudhub.version": "2.0",
+                    "mule.replica.id": (replica.id default ("replica-" ++ index))
+                }
+            },
+            {
+                name: "cloudhub2.replica.cpu.limit",
+                metricType: "gauge",
+                value: (vars.currentDeployment.cpuLimit default 0),
+                timestamp: now() as Number,
+                attributes: {
+                    "mule.app.name": vars.currentDeployment.name,
+                    "mule.env.name": vars.envName,
+                    "mule.env.id": vars.envId,
+                    "mule.org.id": p('anypoint.orgId'),
+                    "mule.runtime.version": payload.target.deploymentSettings.runtimeVersion default vars.currentDeployment.runtimeVersion default "unknown",
+                    "mule.region": vars.currentDeployment.region,
+                    "mule.cloudhub.version": "2.0",
+                    "mule.replica.id": (replica.id default ("replica-" ++ index))
+                }
+            },
+            {
+                name: "cloudhub2.replica.memory.usage",
+                metricType: "gauge",
+                value: (replica.resources.memory.usage default 0),
+                timestamp: now() as Number,
+                attributes: {
+                    "mule.app.name": vars.currentDeployment.name,
+                    "mule.env.name": vars.envName,
+                    "mule.env.id": vars.envId,
+                    "mule.org.id": p('anypoint.orgId'),
+                    "mule.runtime.version": payload.target.deploymentSettings.runtimeVersion default vars.currentDeployment.runtimeVersion default "unknown",
+                    "mule.region": vars.currentDeployment.region,
+                    "mule.cloudhub.version": "2.0",
+                    "mule.replica.id": (replica.id default ("replica-" ++ index))
+                }
+            },
+            {
+                name: "cloudhub2.replica.memory.limit",
+                metricType: "gauge",
+                value: (vars.currentDeployment.memoryLimit default 0),
+                timestamp: now() as Number,
+                attributes: {
+                    "mule.app.name": vars.currentDeployment.name,
+                    "mule.env.name": vars.envName,
+                    "mule.env.id": vars.envId,
+                    "mule.org.id": p('anypoint.orgId'),
+                    "mule.runtime.version": payload.target.deploymentSettings.runtimeVersion default vars.currentDeployment.runtimeVersion default "unknown",
+                    "mule.region": vars.currentDeployment.region,
+                    "mule.cloudhub.version": "2.0",
+                    "mule.replica.id": (replica.id default ("replica-" ++ index))
+                }
+            },
+            {
+                name: "cloudhub2.replica.status",
+                metricType: "gauge",
+                value: if (upper(replica.state default "UNKNOWN") == "STARTED" or upper(replica.state default "UNKNOWN") == "RUNNING") 1 else 0,
+                timestamp: now() as Number,
+                attributes: {
+                    "mule.app.name": vars.currentDeployment.name,
+                    "mule.env.name": vars.envName,
+                    "mule.env.id": vars.envId,
+                    "mule.org.id": p('anypoint.orgId'),
+                    "mule.runtime.version": payload.target.deploymentSettings.runtimeVersion default vars.currentDeployment.runtimeVersion default "unknown",
+                    "mule.region": vars.currentDeployment.region,
+                    "mule.cloudhub.version": "2.0",
+                    "mule.replica.id": (replica.id default ("replica-" ++ index))
+                }
+            }
+        ]
     )
 )]]></ee:set-variable>
+                    </ee:variables>
                 </ee:transform>
 
                 <!-- Append this deployment's metrics to the accumulator -->

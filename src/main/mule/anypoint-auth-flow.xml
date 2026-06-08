@@ -60,10 +60,12 @@ output application/json
 
         <!-- Extract access_token from response -->
         <ee:transform>
-            <ee:set-variable variableName="accessToken"><![CDATA[%dw 2.0
+            <ee:variables>
+                <ee:set-variable variableName="accessToken"><![CDATA[%dw 2.0
 output application/java
 ---
 payload.access_token]]></ee:set-variable>
+            </ee:variables>
         </ee:transform>
 
         <!-- Cache the token in Object Store -->
