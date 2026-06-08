@@ -1,6 +1,6 @@
 # CloudHub Infrastructure Metrics Collector for New Relic
 
-A MuleSoft Mule 4 application that collects infrastructure-level telemetry (CPU, memory, network) from CloudHub 1.0 workers and CloudHub 2.0 replicas, then forwards them as dimensional metrics to New Relic's Metric API.
+A MuleSoft Mule 4 application that collects infrastructure-level telemetry (deployment status, replica health) from CloudHub 2.0 replicas, then forwards them as dimensional metrics to New Relic's Metric API.
 
 ## Problem Statement
 
@@ -24,10 +24,9 @@ This collector fills that gap by polling Anypoint Platform APIs and forwarding i
 │         ▼                                        ▼              │
 │  ┌─────────────────────────────────────────────────────────┐   │
 │  │              scatter-gather (parallel)                    │   │
-│  │  ┌─────────────────┐      ┌─────────────────────┐      │   │
-│  │  │ CH 1.0 Metrics  │      │  CH 2.0 Metrics     │      │   │
-│  │  │ (Worker Stats)  │      │  (Replica Stats)    │      │   │
-│  │  └─────────────────┘      └─────────────────────┘      │   │
+│  │  ┌─────────────────────────────────────────────────┐      │   │
+│  │  │         CH 2.0 Metrics (Replica Stats)         │      │   │
+│  │  └─────────────────────────────────────────────────┘      │   │
 │  └─────────────────────────────────────────────────────────┘   │
 │         │                                                       │
 │         ▼                                                       │
@@ -53,19 +52,6 @@ This collector fills that gap by polling Anypoint Platform APIs and forwarding i
 
 ## Metrics Collected
 
-### CloudHub 1.0 (per worker)
-
-| Metric Name | Type | Unit | Description |
-|-------------|------|------|-------------|
-| `cloudhub.worker.cpu.usage` | gauge | % | Worker CPU utilization |
-| `cloudhub.worker.memory.usage` | gauge | bytes | Worker memory used |
-| `cloudhub.worker.memory.total` | gauge | bytes | Worker total memory |
-| `cloudhub.worker.memory.percentage` | gauge | % | Memory utilization percentage |
-| `cloudhub.worker.network.in` | count | bytes | Network bytes received |
-| `cloudhub.worker.network.out` | count | bytes | Network bytes sent |
-| `cloudhub.app.status` | gauge | 1/0 | 1=STARTED, 0=other |
-| `cloudhub.app.worker.count` | gauge | count | Number of workers |
-
 ### CloudHub 2.0 (per replica)
 
 | Metric Name | Type | Unit | Description |
@@ -86,12 +72,11 @@ This collector fills that gap by polling Anypoint Platform APIs and forwarding i
 | `mule.env.name` | Environment name (e.g., "Production") |
 | `mule.env.id` | Environment ID |
 | `mule.org.id` | Organization ID |
-| `mule.worker.id` | Worker instance ID (CH1.0) |
 | `mule.replica.id` | Replica ID (CH2.0) |
 | `mule.worker.type` | Worker size (e.g., "0.2 vCore") |
 | `mule.region` | Deployment region |
 | `mule.runtime.version` | Mule runtime version |
-| `mule.cloudhub.version` | "1.0" or "2.0" |
+| `mule.cloudhub.version` | "2.0" |
 
 ---
 
@@ -126,7 +111,7 @@ anypoint:
   orgId: "your-org-id"
   envId: "your-env-id"
   envName: "Production"
-  collectCH1: "true"   # Enable/disable CH1.0 collection
+  collectCH1: "false"  # CloudHub 1.0 not applicable
   collectCH2: "true"   # Enable/disable CH2.0 collection
 
 newrelic:
@@ -184,34 +169,20 @@ For monitoring multiple environments:
 Once metrics are flowing, use these NRQL queries in New Relic:
 
 ```sql
--- CPU usage by application (CloudHub 1.0)
-FROM Metric SELECT average(cloudhub.worker.cpu.usage)
+-- Deployment status (detect down apps)
+FROM Metric SELECT latest(cloudhub2.deployment.status)
 FACET mule.app.name
-WHERE mule.cloudhub.version = '1.0'
-SINCE 1 hour ago TIMESERIES
+SINCE 5 minutes ago
 
--- Memory utilization percentage
-FROM Metric SELECT average(cloudhub.worker.memory.percentage)
-FACET mule.app.name, mule.worker.id
-WHERE mule.cloudhub.version = '1.0'
-SINCE 1 hour ago TIMESERIES
-
--- Application status (detect down apps)
-FROM Metric SELECT latest(cloudhub.app.status)
-FACET mule.app.name
-WHERE cloudhub.app.status = 0
-
--- CloudHub 2.0 replica CPU vs limit
-FROM Metric SELECT average(cloudhub2.replica.cpu.usage), max(cloudhub2.replica.cpu.limit)
+-- Replica status
+FROM Metric SELECT latest(cloudhub2.replica.status)
 FACET mule.app.name, mule.replica.id
-WHERE mule.cloudhub.version = '2.0'
 SINCE 1 hour ago TIMESERIES
 
--- Memory pressure (CH2.0 - usage approaching limit)
-FROM Metric SELECT average(cloudhub2.replica.memory.usage) / max(cloudhub2.replica.memory.limit) * 100 AS 'memory_pct'
+-- Replica count
+FROM Metric SELECT latest(cloudhub2.deployment.replica.count)
 FACET mule.app.name
-WHERE mule.cloudhub.version = '2.0'
-SINCE 1 hour ago TIMESERIES
+SINCE 5 minutes ago
 ```
 
 ### Recommended Alerts
@@ -237,7 +208,7 @@ cloud-Infra-metrics/
 │   ├── global-config.xml                      # HTTP configs, Object Store, properties
 │   ├── cloudhub-infra-metrics.xml             # Main orchestrator flow (scheduler)
 │   ├── anypoint-auth-flow.xml                 # OAuth token management
-│   ├── cloudhub1-metrics-flow.xml             # CH1.0 worker stats collection
+│   ├── cloudhub1-metrics-flow.xml             # CH1.0 (disabled, kept for reference)
 │   ├── cloudhub2-metrics-flow.xml             # CH2.0 replica stats collection
 │   └── newrelic-ingest-flow.xml               # Transform & batch POST to NR
 ├── src/main/resources/
@@ -272,7 +243,7 @@ Together they provide full-stack observability:
 1. **Connected App auth** over username/password - scoped permissions, rotatable
 2. **Token caching** via Object Store - avoids re-auth every 60s
 3. **Graceful degradation** - single app failure doesn't block collection for others
-4. **Feature flags** - enable CH1/CH2 independently during migration
+4. **Feature flags** - enable/disable collection independently
 5. **Minimal footprint** - 0.1 vCore, doesn't compete with business workloads
 6. **Dimensional metrics** - rich attributes enable flexible querying and faceting
 7. **Batch submission** - groups metrics to reduce API calls to New Relic
@@ -296,4 +267,4 @@ Together they provide full-stack observability:
 
 | Version | Date | Changes |
 |---------|------|---------|
-| 1.0.0 | 2026-05-18 | Initial release - CH1.0 + CH2.0 metrics collection |
+| 1.0.0 | 2026-05-18 | Initial release - CloudHub 2.0 metrics collection |

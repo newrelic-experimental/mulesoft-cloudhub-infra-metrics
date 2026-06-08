@@ -172,7 +172,7 @@ A lightweight Mule application (0.1 vCore) deployed alongside business apps. It 
 | Outcome | How |
 |---------|-----|
 | **Single pane of glass** | All MuleSoft telemetry in New Relic alongside other services |
-| **CH1.0 → CH2.0 migration confidence** | Metrics prove new environment performs equal/better |
+| **Migration confidence** | Metrics prove environment performs as expected after changes |
 | **Best-practice alignment** | Same approach used by other enterprise New Relic + MuleSoft customers |
 
 ---
