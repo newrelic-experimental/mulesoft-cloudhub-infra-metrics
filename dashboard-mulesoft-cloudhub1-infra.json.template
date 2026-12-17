@@ -1,0 +1,561 @@
+{
+  "name": "MuleSoft CloudHub 1.0 Infrastructure",
+  "description": "Infrastructure metrics for MuleSoft CloudHub 1.0 workers - CPU, Memory, App Status, Worker Count, plus OTel agent JVM/flow/HTTP metrics",
+  "permissions": "PUBLIC_READ_WRITE",
+  "pages": [
+    {
+      "name": "Infrastructure Overview",
+      "description": null,
+      "widgets": [
+        {
+          "title": "Worker CPU % by App",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 8,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT max(cloudhub.worker.cpu.usage) AS 'CPU %' FACET mule.app.name LIMIT 20 SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "",
+          "layout": {
+            "column": 9,
+            "row": 1,
+            "width": 4,
+            "height": 6
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.markdown"
+          },
+          "rawConfiguration": {
+            "text": "# MuleSoft CloudHub 1.0\n\nInfrastructure visibility for CloudHub 1.0 workers.\n\n**Infra Collector metrics (CH1):**\n- `cloudhub.app.status` - 1 = STARTED (only started apps are collected)\n- `cloudhub.app.worker.count` - workers per app\n- `cloudhub.worker.cpu.usage` - CPU %\n- `cloudhub.worker.memory.usage` - memory used (bytes)\n- `cloudhub.worker.memory.total` - memory max (bytes)\n- `cloudhub.worker.memory.percentage` - memory %\n\n**OTel Agent metrics (v1.6.0):**\n- `process.cpu.utilization`, `jvm.memory.heap.usage`, `jvm.gc.collection_time`, `jvm.thread.count`\n- `mule.flow.*`, `http.server/client.request.duration`\n\n**Suggested alerts (NRQL conditions):**\n- CPU > 80% for 5 min: `max(cloudhub.worker.cpu.usage)` facet `mule.app.name`\n- Memory > 85% for 5 min: `max(cloudhub.worker.memory.percentage)` facet `mule.app.name`\n- App down: `latest(cloudhub.app.status)` stops reporting (use a loss-of-signal condition; stopped apps are not collected)\n- JVM GC time spike: `jvm.gc.collection_time` (OTel agent)\n\n**Note:** CH1 network metrics are not shown (not currently ingested)."
+          }
+        },
+        {
+          "title": "Worker Memory % by App",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 8,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT max(cloudhub.worker.memory.percentage) AS 'Memory %' FACET mule.app.name LIMIT 20 SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "App Status",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT if(latest(cloudhub.app.status) = 1, 'Running', 'Not running') AS 'Status' FACET mule.app.name LIMIT MAX SINCE 5 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Worker Count",
+          "layout": {
+            "column": 5,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT latest(cloudhub.app.worker.count) AS 'Workers' FACET mule.app.name LIMIT MAX SINCE 5 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Current CPU % by App (Top 20)",
+          "layout": {
+            "column": 9,
+            "row": 7,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.bar"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT latest(cloudhub.worker.cpu.usage) AS 'CPU %' FACET mule.app.name LIMIT 20 SINCE 5 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Worker Memory Used (MB)",
+          "layout": {
+            "column": 1,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT max(cloudhub.worker.memory.usage) / 1048576 AS 'Memory MB' FACET mule.app.name LIMIT 20 SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "JVM Heap Memory Usage (MB)",
+          "layout": {
+            "column": 7,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT average(jvm.memory.heap.usage) / 1048576 AS 'Heap MB' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "GC Collection Time (ms)",
+          "layout": {
+            "column": 1,
+            "row": 13,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT latest(jvm.gc.collection_time) AS 'GC Time ms' FACET service.name, jvm.gc.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "JVM Thread Count",
+          "layout": {
+            "column": 7,
+            "row": 13,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT sum(jvm.thread.count) AS 'Threads' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Flow Traffic (requests/min)",
+          "layout": {
+            "column": 1,
+            "row": 16,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT rate(sum(mule.flow.traffic.total), 1 minute) AS 'Requests/min' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Flow Latency (ms)",
+          "layout": {
+            "column": 5,
+            "row": 16,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT average(mule.flow.latency) AS 'Avg Latency ms' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Flow Errors",
+          "layout": {
+            "column": 9,
+            "row": 16,
+            "width": 4,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT sum(mule.flow.errors.total) AS 'Errors' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "HTTP Server Request Duration (ms)",
+          "layout": {
+            "column": 1,
+            "row": 19,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT average(http.server.request.duration) AS 'HTTP Server Duration ms' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        },
+        {
+          "title": "HTTP Client Request Duration (ms)",
+          "layout": {
+            "column": 7,
+            "row": 19,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT average(http.client.request.duration) AS 'HTTP Client Duration ms' FACET service.name SINCE 1 hour ago TIMESERIES"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "App & Worker Health",
+      "description": null,
+      "widgets": [
+        {
+          "title": "App Inventory",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 12,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT latest(cloudhub.app.status) AS 'Status (1=Running)', latest(cloudhub.app.worker.count) AS 'Workers' FACET mule.app.name, mule.worker.type, mule.region, mule.runtime.version LIMIT MAX SINCE 10 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "App Status History",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT latest(cloudhub.app.status) FACET mule.app.name LIMIT 20 SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Worker Count History",
+          "layout": {
+            "column": 7,
+            "row": 4,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT latest(cloudhub.app.worker.count) FACET mule.app.name LIMIT 20 SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "CPU % by App",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT average(cloudhub.worker.cpu.usage) AS 'CPU %' FACET mule.app.name LIMIT 20 SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Memory % by App",
+          "layout": {
+            "column": 7,
+            "row": 7,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT average(cloudhub.worker.memory.percentage) AS 'Memory %' FACET mule.app.name LIMIT 20 SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Peak CPU % by App",
+          "layout": {
+            "column": 1,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT max(cloudhub.worker.cpu.usage) AS 'Peak CPU %' FACET mule.app.name LIMIT 20 SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Peak Memory % by App",
+          "layout": {
+            "column": 7,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT max(cloudhub.worker.memory.percentage) AS 'Peak Memory %' FACET mule.app.name LIMIT 20 SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Memory Used per Worker (MB)",
+          "layout": {
+            "column": 1,
+            "row": 13,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT max(cloudhub.worker.memory.usage) / 1048576 AS 'Memory MB' FACET mule.app.name, mule.worker.id LIMIT 20 SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Top 10 Apps by Current Memory %",
+          "layout": {
+            "column": 7,
+            "row": 13,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT latest(cloudhub.worker.memory.percentage) AS 'Memory %', latest(cloudhub.worker.cpu.usage) AS 'CPU %' FACET mule.app.name LIMIT 10 SINCE 10 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "JVM Heap by App (MB)",
+          "layout": {
+            "column": 1,
+            "row": 16,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT average(jvm.memory.heap.usage) / 1048576 AS 'Heap MB' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Thread Count by App",
+          "layout": {
+            "column": 7,
+            "row": 16,
+            "width": 6,
+            "height": 3
+          },
+          "linkedEntityGuids": null,
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": 0,
+                "query": "FROM Metric SELECT sum(jvm.thread.count) AS 'Threads' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variables": []
+}
