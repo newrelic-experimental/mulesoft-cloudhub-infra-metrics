@@ -211,7 +211,7 @@ fun latest(series) = do {
             },
             {
                 name: "cloudhub.worker.network.in",
-                metricType: "count",
+                metricType: "gauge",
                 value: latest(w.statistics.networkIn),
                 timestamp: now() as Number,
                 attributes: {
@@ -228,7 +228,7 @@ fun latest(series) = do {
             },
             {
                 name: "cloudhub.worker.network.out",
-                metricType: "count",
+                metricType: "gauge",
                 value: latest(w.statistics.networkOut),
                 timestamp: now() as Number,
                 attributes: {
