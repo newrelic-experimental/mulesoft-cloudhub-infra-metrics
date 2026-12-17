@@ -22,7 +22,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT average(process.cpu.utilization) * 100 AS 'CPU %' FACET service.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -59,7 +59,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT average(jvm.memory.heap.usage) / 1048576 AS 'Heap MB' FACET service.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -80,7 +80,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT latest(cloudhub2.deployment.status) AS 'Status' FACET mule.app.name SINCE 5 minutes ago"
               }
             ]
@@ -101,7 +101,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT latest(cloudhub2.deployment.replica.count) AS 'Replicas' FACET mule.app.name SINCE 5 minutes ago"
               }
             ]
@@ -122,7 +122,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT latest(process.cpu.utilization) * 100 AS 'CPU %' FACET service.name SINCE 5 minutes ago"
               }
             ]
@@ -143,7 +143,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT latest(jvm.gc.collection_time) AS 'GC Time ms' FACET service.name, jvm.gc.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -164,7 +164,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT sum(jvm.thread.count) AS 'Threads' FACET service.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -185,7 +185,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT rate(sum(mule.flow.traffic.total), 1 minute) AS 'Requests/min' FACET service.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -206,7 +206,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT average(mule.flow.latency) AS 'Avg Latency ms' FACET service.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -227,7 +227,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT sum(mule.flow.errors.total) AS 'Errors' FACET service.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -248,7 +248,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT average(http.server.request.duration) AS 'HTTP Server Duration ms' FACET service.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -269,7 +269,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT average(http.client.request.duration) AS 'HTTP Client Duration ms' FACET service.name SINCE 1 hour ago TIMESERIES"
               }
             ]
@@ -296,7 +296,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT latest(cloudhub2.deployment.status) AS 'Status', latest(cloudhub2.deployment.replica.count) AS 'Replicas', latest(mule.runtime.version) AS 'Runtime', latest(mule.region) AS 'Region' FACET mule.app.name SINCE 10 minutes ago"
               }
             ]
@@ -317,7 +317,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT latest(cloudhub2.replica.status) FACET mule.app.name, mule.replica.id SINCE 6 hours ago TIMESERIES 300000"
               }
             ]
@@ -338,7 +338,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT latest(cloudhub2.deployment.status) FACET mule.app.name SINCE 6 hours ago TIMESERIES 300000"
               }
             ]
@@ -359,7 +359,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT average(process.cpu.utilization) * 100 AS 'CPU %' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
               }
             ]
@@ -380,7 +380,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT average(jvm.memory.heap.usage) / 1048576 AS 'Heap MB' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
               }
             ]
@@ -401,7 +401,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT max(process.cpu.utilization) * 100 AS 'Peak CPU %' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
               }
             ]
@@ -422,7 +422,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT max(jvm.memory.heap.usage) / 1048576 AS 'Peak Heap MB' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
               }
             ]
@@ -443,7 +443,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT latest(jvm.gc.collection_time) AS 'GC Time ms' FACET service.name, jvm.gc.name SINCE 6 hours ago TIMESERIES 300000"
               }
             ]
@@ -464,7 +464,7 @@
           "rawConfiguration": {
             "nrqlQueries": [
               {
-                "accountId": 1074083,
+                "accountId": 0,
                 "query": "FROM Metric SELECT sum(jvm.thread.count) AS 'Threads' FACET service.name SINCE 6 hours ago TIMESERIES 300000"
               }
             ]
