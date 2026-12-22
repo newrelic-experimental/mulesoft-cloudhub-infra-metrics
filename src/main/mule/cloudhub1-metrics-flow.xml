@@ -48,11 +48,18 @@ payload]]></ee:set-variable>
 
         <logger level="INFO" message="#['Found ' ++ sizeOf(vars.ch1Applications default []) ++ ' CloudHub 1.0 applications']"/>
 
-        <!-- Initialize metrics accumulator -->
+        <!-- Initialize metrics accumulator and failure counter -->
         <set-variable variableName="ch1Metrics" value="#[[]]"/>
+        <set-variable variableName="ch1Failed" value="#[0]"/>
 
-        <!-- Iterate over each application to collect worker statistics -->
-        <foreach collection="#[vars.ch1Applications]">
+        <!-- Only STARTED apps have workers/stats; skip UNDEPLOYED/STOPPED to avoid needless API calls -->
+        <set-variable variableName="ch1Started"
+                      value="#[vars.ch1Applications filter ((a) -> upper(a.status default '') == 'STARTED')]"/>
+        <logger level="INFO"
+                message="#['Collecting stats for ' ++ sizeOf(vars.ch1Started) ++ ' STARTED of ' ++ sizeOf(vars.ch1Applications default []) ++ ' apps']"/>
+
+        <!-- Iterate over each STARTED application to collect worker statistics -->
+        <foreach collection="#[vars.ch1Started]">
             <try>
                 <!-- Store app metadata for this iteration -->
                 <ee:transform>
@@ -72,10 +79,10 @@ output application/java
                     </ee:variables>
                 </ee:transform>
 
-                <!-- Fetch worker statistics for this application -->
+                <!-- Fetch worker statistics for this application (dashboardStats; /statistics returns 404 on CH1) -->
                 <http:request method="GET"
                               config-ref="anypoint-api-config"
-                              path="#['/cloudhub/api/v2/applications/' ++ vars.currentApp.domain ++ '/statistics']"
+                              path="#['/cloudhub/api/v2/applications/' ++ vars.currentApp.domain ++ '/dashboardStats']"
                               responseTimeout="${http.responseTimeout}">
                     <http:headers><![CDATA[#[{
                         "Authorization": "Bearer " ++ vars.accessToken,
@@ -89,6 +96,14 @@ output application/java
                     <ee:variables>
                         <ee:set-variable variableName="appMetrics"><![CDATA[%dw 2.0
 output application/java
+// dashboardStats returns each series as { "<epoch ms>": value }; -1 means "no data".
+// Return the most recent valid (>= 0) point, or 0 when there is none.
+fun latest(series) = do {
+    var pts = ((series default {}) as Object) pluck ((v, k) -> { ts: (k as String) as Number, v: v })
+        filter ((pt) -> pt.v != null and pt.v >= 0)
+    ---
+    (pts maxBy ((pt) -> pt.ts)).v default 0
+}
 ---
 [
     {
@@ -124,91 +139,108 @@ output application/java
         }
     }
 ] ++ flatten(
-    (payload default {}) pluck ((workerStats, workerId) ->
+    (payload.workerStatistics default []) map ((w) ->
         [
             {
                 name: "cloudhub.worker.cpu.usage",
                 metricType: "gauge",
-                value: (workerStats.cpu[-1].value default 0),
+                value: latest(w.statistics.cpu),
                 timestamp: now() as Number,
                 attributes: {
-                    "mule.app.name": vars.currentApp.domain,
-                    "mule.env.name": vars.envName,
-                    "mule.env.id": vars.envId,
-                    "mule.org.id": p('anypoint.orgId'),
-                    "mule.worker.type": vars.currentApp.workerType,
-                    "mule.region": vars.currentApp.region,
-                    "mule.runtime.version": vars.currentApp.runtimeVersion,
-                    "mule.cloudhub.version": "1.0",
-                    "mule.worker.id": workerId as String
+                "mule.app.name": vars.currentApp.domain,
+                "mule.env.name": vars.envName,
+                "mule.env.id": vars.envId,
+                "mule.org.id": p('anypoint.orgId'),
+                "mule.worker.type": vars.currentApp.workerType,
+                "mule.region": vars.currentApp.region,
+                "mule.runtime.version": vars.currentApp.runtimeVersion,
+                "mule.cloudhub.version": "1.0",
+                "mule.worker.id": w.id default "unknown"
                 }
             },
             {
                 name: "cloudhub.worker.memory.usage",
                 metricType: "gauge",
-                value: (workerStats.memoryUsed[-1].value default 0),
+                value: latest(w.statistics.memoryTotalUsed),
                 timestamp: now() as Number,
                 attributes: {
-                    "mule.app.name": vars.currentApp.domain,
-                    "mule.env.name": vars.envName,
-                    "mule.env.id": vars.envId,
-                    "mule.org.id": p('anypoint.orgId'),
-                    "mule.worker.type": vars.currentApp.workerType,
-                    "mule.region": vars.currentApp.region,
-                    "mule.runtime.version": vars.currentApp.runtimeVersion,
-                    "mule.cloudhub.version": "1.0",
-                    "mule.worker.id": workerId as String
+                "mule.app.name": vars.currentApp.domain,
+                "mule.env.name": vars.envName,
+                "mule.env.id": vars.envId,
+                "mule.org.id": p('anypoint.orgId'),
+                "mule.worker.type": vars.currentApp.workerType,
+                "mule.region": vars.currentApp.region,
+                "mule.runtime.version": vars.currentApp.runtimeVersion,
+                "mule.cloudhub.version": "1.0",
+                "mule.worker.id": w.id default "unknown"
                 }
             },
             {
                 name: "cloudhub.worker.memory.total",
                 metricType: "gauge",
-                value: (workerStats.memoryTotal[-1].value default 0),
+                value: (w.statistics.memoryTotalMax default 0),
                 timestamp: now() as Number,
                 attributes: {
-                    "mule.app.name": vars.currentApp.domain,
-                    "mule.env.name": vars.envName,
-                    "mule.env.id": vars.envId,
-                    "mule.org.id": p('anypoint.orgId'),
-                    "mule.worker.type": vars.currentApp.workerType,
-                    "mule.region": vars.currentApp.region,
-                    "mule.runtime.version": vars.currentApp.runtimeVersion,
-                    "mule.cloudhub.version": "1.0",
-                    "mule.worker.id": workerId as String
+                "mule.app.name": vars.currentApp.domain,
+                "mule.env.name": vars.envName,
+                "mule.env.id": vars.envId,
+                "mule.org.id": p('anypoint.orgId'),
+                "mule.worker.type": vars.currentApp.workerType,
+                "mule.region": vars.currentApp.region,
+                "mule.runtime.version": vars.currentApp.runtimeVersion,
+                "mule.cloudhub.version": "1.0",
+                "mule.worker.id": w.id default "unknown"
+                }
+            },
+            {
+                name: "cloudhub.worker.memory.percentage",
+                metricType: "gauge",
+                value: latest(w.statistics.memoryPercentageUsed),
+                timestamp: now() as Number,
+                attributes: {
+                "mule.app.name": vars.currentApp.domain,
+                "mule.env.name": vars.envName,
+                "mule.env.id": vars.envId,
+                "mule.org.id": p('anypoint.orgId'),
+                "mule.worker.type": vars.currentApp.workerType,
+                "mule.region": vars.currentApp.region,
+                "mule.runtime.version": vars.currentApp.runtimeVersion,
+                "mule.cloudhub.version": "1.0",
+                "mule.worker.id": w.id default "unknown"
                 }
             },
             {
                 name: "cloudhub.worker.network.in",
-                metricType: "count",
-                value: (workerStats.networkIn[-1].value default 0),
+                metricType: "gauge",
+                value: latest(w.statistics.networkIn),
                 timestamp: now() as Number,
                 attributes: {
-                    "mule.app.name": vars.currentApp.domain,
-                    "mule.env.name": vars.envName,
-                    "mule.env.id": vars.envId,
-                    "mule.org.id": p('anypoint.orgId'),
-                    "mule.worker.type": vars.currentApp.workerType,
-                    "mule.region": vars.currentApp.region,
-                    "mule.runtime.version": vars.currentApp.runtimeVersion,
-                    "mule.cloudhub.version": "1.0",
-                    "mule.worker.id": workerId as String
+                "mule.app.name": vars.currentApp.domain,
+                "mule.env.name": vars.envName,
+                "mule.env.id": vars.envId,
+                "mule.org.id": p('anypoint.orgId'),
+                "mule.worker.type": vars.currentApp.workerType,
+                "mule.region": vars.currentApp.region,
+                "mule.runtime.version": vars.currentApp.runtimeVersion,
+                "mule.cloudhub.version": "1.0",
+                "mule.worker.id": w.id default "unknown"
                 }
             },
             {
                 name: "cloudhub.worker.network.out",
-                metricType: "count",
-                value: (workerStats.networkOut[-1].value default 0),
+                metricType: "gauge",
+                value: latest(w.statistics.networkOut),
                 timestamp: now() as Number,
                 attributes: {
-                    "mule.app.name": vars.currentApp.domain,
-                    "mule.env.name": vars.envName,
-                    "mule.env.id": vars.envId,
-                    "mule.org.id": p('anypoint.orgId'),
-                    "mule.worker.type": vars.currentApp.workerType,
-                    "mule.region": vars.currentApp.region,
-                    "mule.runtime.version": vars.currentApp.runtimeVersion,
-                    "mule.cloudhub.version": "1.0",
-                    "mule.worker.id": workerId as String
+                "mule.app.name": vars.currentApp.domain,
+                "mule.env.name": vars.envName,
+                "mule.env.id": vars.envId,
+                "mule.org.id": p('anypoint.orgId'),
+                "mule.worker.type": vars.currentApp.workerType,
+                "mule.region": vars.currentApp.region,
+                "mule.runtime.version": vars.currentApp.runtimeVersion,
+                "mule.cloudhub.version": "1.0",
+                "mule.worker.id": w.id default "unknown"
                 }
             }
         ]
@@ -224,6 +256,7 @@ output application/java
                 <error-handler>
                     <on-error-continue type="ANY">
                         <!-- Graceful degradation: skip this app, continue with others -->
+                        <set-variable variableName="ch1Failed" value="#[vars.ch1Failed + 1]"/>
                         <logger level="WARN"
                                 message="#['Failed to collect metrics for app: ' ++ (vars.currentApp.domain default 'unknown') ++ ' - Error: ' ++ error.description]"/>
                     </on-error-continue>
@@ -231,7 +264,16 @@ output application/java
             </try>
         </foreach>
 
-        <logger level="INFO" message="#['CloudHub 1.0 collection complete. Total metrics: ' ++ sizeOf(vars.ch1Metrics default [])]"/>
+        <logger level="INFO"
+                message="#['CloudHub 1.0 collection complete. Total metrics: ' ++ sizeOf(vars.ch1Metrics default []) ++ ', apps failed: ' ++ vars.ch1Failed ++ ' of ' ++ sizeOf(vars.ch1Started)]"/>
+
+        <!-- Make a total failure visible instead of silently sending an empty batch -->
+        <choice>
+            <when expression="#[sizeOf(vars.ch1Started) > 0 and sizeOf(vars.ch1Metrics default []) == 0]">
+                <logger level="ERROR"
+                        message="#['CloudHub 1.0: collected 0 metrics for ' ++ sizeOf(vars.ch1Started) ++ ' STARTED apps (' ++ vars.ch1Failed ++ ' failed). Check the dashboardStats endpoint, Connected App scopes and envId/orgId.']"/>
+            </when>
+        </choice>
 
         <!-- Set the output to the collected metrics -->
         <set-payload value="#[vars.ch1Metrics]"/>
