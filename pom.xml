@@ -17,7 +17,7 @@
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<app.runtime>4.9.2</app.runtime>
-		<mule.maven.plugin.version>4.5.3</mule.maven.plugin.version>
+		<mule.maven.plugin.version>4.10.1</mule.maven.plugin.version>
 		<http.connector.version>1.10.3</http.connector.version>
 		<sockets.connector.version>1.2.5</sockets.connector.version>
 		<objectstore.module.version>1.2.2</objectstore.module.version>
